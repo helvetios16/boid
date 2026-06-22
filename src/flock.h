@@ -22,6 +22,13 @@ public:
 private:
     std::vector<Boid> boids_;
 
+    // Calcula la aceleracion de un boid combinando separacion,
+    // alineamiento y cohesion con sus vecinos (reglas de Reynolds).
+    Vec2 calcularAceleracion(int idx, const Config& cfg) const;
+
+    // Limita la magnitud de un vector a un maximo dado.
+    static Vec2 limitar(const Vec2& v, float maxMag);
+
     // Mantiene la rapidez dentro de [minSpeed, maxSpeed].
     void limitarVelocidad(Boid& b, const Config& cfg) const;
 

@@ -1,5 +1,5 @@
 // Simulacion de Comportamiento Colectivo (Boids) - Craig Reynolds, 1986.
-// Fase 2: movimiento continuo, limites de velocidad y comportamiento en bordes.
+// Fase 3: reglas de Reynolds (separacion, alineamiento y cohesion).
 //
 // Compilar: make    Ejecutar: make run
 // Controles:  ESC salir   |   B alternar rebote / mundo toroidal
