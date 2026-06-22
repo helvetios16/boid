@@ -1,10 +1,19 @@
 // Simulacion de Comportamiento Colectivo (Boids) - Craig Reynolds, 1986.
-// Fase 3: reglas de Reynolds (separacion, alineamiento y cohesion).
+// Fase 4: control de parametros en tiempo real mediante el teclado.
 //
 // Compilar: make    Ejecutar: make run
-// Controles:  ESC salir   |   B alternar rebote / mundo toroidal
+//
+// Controles:
+//   ESC        salir
+//   B          alternar rebote / mundo toroidal
+//   N / M      numero de boids  (- / +)
+//   Q / W      distancia de vecindad  (- / +)
+//   A / S      intensidad de separacion  (- / +)
+//   Z / X      intensidad de alineamiento  (- / +)
+//   E / R      intensidad de cohesion  (- / +)
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -14,6 +23,47 @@
 #include "vec2.h"
 
 static const float kBoidSize = 9.0f;  // tamano visual del triangulo
+
+// Estado compartido con el callback de teclado.
+struct App {
+    Config* cfg;
+    Flock*  flock;
+};
+
+// Imprime el estado actual de los parametros ajustables.
+static void imprimirHUD(const Config& c) {
+    std::printf("[Boids=%d  vecindad=%.0f  sep=%.2f  ali=%.2f  coh=%.2f  bordes=%s]\n",
+                c.numBoids, c.neighborRadius, c.wSeparation, c.wAlignment, c.wCohesion,
+                c.edgeMode == EdgeMode::Toroidal ? "toroidal" : "rebote");
+}
+
+static void keyCallback(GLFWwindow* win, int key, int /*sc*/, int action, int /*mods*/) {
+    if (action != GLFW_PRESS && action != GLFW_REPEAT) return;
+    App* app = static_cast<App*>(glfwGetWindowUserPointer(win));
+    Config& c = *app->cfg;
+    bool repoblar = false;
+
+    switch (key) {
+        case GLFW_KEY_ESCAPE: glfwSetWindowShouldClose(win, GLFW_TRUE); return;
+        case GLFW_KEY_B:
+            c.edgeMode = (c.edgeMode == EdgeMode::Toroidal) ? EdgeMode::Bounce : EdgeMode::Toroidal;
+            break;
+        case GLFW_KEY_N: c.numBoids = std::max(10, c.numBoids - 10);  repoblar = true; break;
+        case GLFW_KEY_M: c.numBoids = std::min(1000, c.numBoids + 10); repoblar = true; break;
+        case GLFW_KEY_Q: c.neighborRadius = std::max(10.0f, c.neighborRadius - 5.0f); break;
+        case GLFW_KEY_W: c.neighborRadius = std::min(300.0f, c.neighborRadius + 5.0f); break;
+        case GLFW_KEY_A: c.wSeparation = std::max(0.0f, c.wSeparation - 0.1f); break;
+        case GLFW_KEY_S: c.wSeparation = std::min(5.0f, c.wSeparation + 0.1f); break;
+        case GLFW_KEY_Z: c.wAlignment  = std::max(0.0f, c.wAlignment  - 0.1f); break;
+        case GLFW_KEY_X: c.wAlignment  = std::min(5.0f, c.wAlignment  + 0.1f); break;
+        case GLFW_KEY_E: c.wCohesion   = std::max(0.0f, c.wCohesion   - 0.1f); break;
+        case GLFW_KEY_R: c.wCohesion   = std::min(5.0f, c.wCohesion   + 0.1f); break;
+        default: return;
+    }
+
+    if (repoblar) app->flock->repoblar(c.numBoids, c);
+    imprimirHUD(c);
+}
 
 // Dibuja un boid como triangulo orientado segun su direccion de movimiento.
 static void dibujarBoid(const Boid& b) {
@@ -35,6 +85,15 @@ static void dibujarBoid(const Boid& b) {
     glPopMatrix();
 }
 
+static void imprimirControles() {
+    std::printf("=== Boids - Comportamiento Colectivo ===\n");
+    std::printf("Controles en tiempo real:\n");
+    std::printf("  ESC salir | B rebote/toroidal\n");
+    std::printf("  N/M numero de boids -/+\n");
+    std::printf("  Q/W distancia de vecindad -/+\n");
+    std::printf("  A/S separacion -/+ | Z/X alineamiento -/+ | E/R cohesion -/+\n");
+}
+
 int main() {
     if (!glfwInit()) {
         std::fprintf(stderr, "Error: no se pudo inicializar GLFW\n");
@@ -54,11 +113,14 @@ int main() {
     glfwSwapInterval(1);  // vsync
 
     Flock flock(cfg);
-    std::printf("Poblacion inicial: %d boids\n", cfg.numBoids);
-    std::printf("Controles: ESC salir | B rebote/toroidal\n");
+    App app{&cfg, &flock};
+    glfwSetWindowUserPointer(win, &app);
+    glfwSetKeyCallback(win, keyCallback);
+
+    imprimirControles();
+    imprimirHUD(cfg);
 
     double prevTime = glfwGetTime();
-    bool bPrev = false;  // anti-repeticion para la tecla B
 
     while (!glfwWindowShouldClose(win)) {
         // ---- Tiempo ----
@@ -66,17 +128,6 @@ int main() {
         float dt = static_cast<float>(now - prevTime);
         prevTime = now;
         if (dt > 0.05f) dt = 0.05f;  // evita saltos grandes tras pausas
-
-        // ---- Entrada ----
-        if (glfwGetKey(win, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-            glfwSetWindowShouldClose(win, GLFW_TRUE);
-
-        bool bNow = glfwGetKey(win, GLFW_KEY_B) == GLFW_PRESS;
-        if (bNow && !bPrev) {
-            cfg.edgeMode = (cfg.edgeMode == EdgeMode::Toroidal) ? EdgeMode::Bounce : EdgeMode::Toroidal;
-            std::printf("Bordes: %s\n", cfg.edgeMode == EdgeMode::Toroidal ? "toroidal" : "rebote");
-        }
-        bPrev = bNow;
 
         // ---- Simulacion ----
         flock.update(dt, cfg);
